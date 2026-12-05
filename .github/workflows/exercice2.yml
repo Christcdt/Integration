@@ -1,0 +1,51 @@
+name: Exercice 2 - Build et Artefact
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environnement de déploiement'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Préparer l'environnement
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lancer le build
+        run: npm run build
+
+      - name: Vérifier que dist/ existe
+        run: |
+          if [ ! -d "dist" ]; then
+            echo "::error::Le dossier dist/ n'a pas été créé par le build."
+            exit 1
+          fi
+
+      - name: Sauvegarder l'artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: application
+          path: dist/
+
+      - name: Écrire un résumé du build
+        run: |
+          echo "### Build Réussi" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit :** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Date :** $(date)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environnement cible :** ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,98 @@
+name: Exercice 3 - Pipeline complet
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environnement cible'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+
+permissions:
+  contents: read
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lancer le build
+        run: npm run build
+
+      - name: Publier l'artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: application
+          path: dist/
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false 
+      max-parallel: 2  
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: [20, 22]
+    runs-on: ${{ matrix.os }}
+    
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Récupérer l'artefact
+        uses: actions/download-artifact@v4
+        with:
+          name: application
+          path: dist/
+
+      - name: Lancer les tests
+        run: npm test
+
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    
+    steps:
+      - name: Récupérer l'artefact application
+        uses: actions/download-artifact@v4
+        with:
+          name: application
+          path: dist/
+
+      - name: Afficher la variable d'Environnement API_URL
+        run: |
+          echo "Déploiement vers : ${{ vars.API_URL }}"
+
+      - name: Résumé du déploiement
+        run: |
+          echo "### Déploiement" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cible :** ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **URL API :** ${{ vars.API_URL }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit :** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
